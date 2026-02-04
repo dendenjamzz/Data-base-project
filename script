@@ -1,0 +1,162 @@
+
+1. Crearea Tabelelor (DDL - CREATE)
+
+
+CREATE TABLE Pets ( 
+    pet_id NUMBER(5) PRIMARY KEY, 
+    name VARCHAR2(20), 
+    species VARCHAR2(20), 
+    breed VARCHAR2(20),
+    birth_date DATE NOT NULL, 
+    size_ofanimal NUMBER(5), 
+    gender CHAR(1), 
+    temperament VARCHAR2(20), 
+    availability_status NUMBER(3), 
+    description VARCHAR2(100) 
+);
+
+CREATE TABLE MedicalRecords(
+    record_id NUMBER(10) PRIMARY KEY,
+    animal_id NUMBER(5) REFERENCES Pets(pet_id),
+    vaccinations VARCHAR2(500),
+    medications VARCHAR2(500) 
+);
+
+CREATE TABLE LostandFound(
+    lostfound_id NUMBER(10) PRIMARY KEY,
+    theanimal_id NUMBER(5) REFERENCES Pets(pet_id),
+    status VARCHAR2(20),
+    reporter_name VARCHAR2(30),
+    report_date DATE NOT NULL 
+);
+
+CREATE TABLE People(
+    people_id NUMBER(5) PRIMARY KEY,
+    first_name VARCHAR2(20),
+    last_name VARCHAR2(20),
+    adress VARCHAR2(100),
+    phone VARCHAR2(20),
+    email VARCHAR2(30) CONSTRAINT one_email UNIQUE,
+    preffered_species VARCHAR2(20),
+    preffered_size VARCHAR2(20),
+    preffered_gender CHAR(1),
+    preffered_age VARCHAR2(20) 
+);
+
+CREATE TABLE Adoptions(
+    adoption_id NUMBER(10) PRIMARY KEY,
+    pet_id NUMBER(5) REFERENCES Pets(pet_id),
+    adopter_id NUMBER(5) REFERENCES People(people_id),
+    adoption_date DATE NOT NULL 
+);
+
+CREATE TABLE Donations( 
+    donation_id NUMBER(10) PRIMARY KEY, 
+    donation_date DATE, 
+    donation_amount NUMBER(20), 
+    donator_id NUMBER(5), 
+    CONSTRAINT fk1 FOREIGN KEY (donator_id) REFERENCES People(people_id) 
+);
+
+
+
+
+2. Modificarea Structurii (ALTER, DROP, CONSTRAINTS)
+
+
+ALTER TABLE Donations ADD(donation_description VARCHAR2(50));
+ALTER TABLE Donations DROP COLUMN donation_description;
+ALTER TABLE People DISABLE CONSTRAINTS one_email;
+ALTER TABLE People ENABLE CONSTRAINTS one_email;
+ALTER TABLE People ADD CONSTRAINTS ck_email CHECK(email LIKE '%@%.%');
+ALTER TABLE People ADD CONSTRAINTS ck_gender CHECK(preffered_gender LIKE '_');
+ALTER TABLE Pets ADD CONSTRAINTS ck_ggender CHECK(gender LIKE '_');
+ALTER TABLE Pets MODIFY(availability_status VARCHAR2(20));
+
+
+
+
+
+3. Manipularea Datelor (DML - INSERT, UPDATE, DELETE, MERGE)
+
+
+-- Inserări în tabela People
+INSERT INTO People(people_id,first_name,last_name,adress,phone,email,preffered_species,preffered_size,preffered_gender,preffered_age) 
+VALUES(231,'DENISA-MARIA','PAVEL','str.viilornr.3','0738854256','paveldenisa22@studase.ro','cat','small','M','from one month');
+INSERT INTO People(people_id,first_name,last_name,adress,phone,email,preffered_species,preffered_size,preffered_gender,preffered_age) 
+VALUES(9284,'PAUL-TUDOR','ANTONESCU','str.jiului nr.82','0736274839','antonescutudor28@studase.ro','dog','medium','M','-');
+
+-- Inserări și operații în alte tabele
+INSERT INTO Donations(donation_id,donation_date,donation_amount) VALUES(1823276,TO_DATE('02102023', 'DDMMYYYY'),100);
+UPDATE Donations SET donation_date = TO_DATE(TO_CHAR(donation_date, 'DD-MM') || '-' || TO_CHAR(SYSDATE, 'YYYY'), 'DD-MM-YYYY');
+
+INSERT INTO Pets(pet_id,name,species,breed,birth_date,size_ofanimal,gender,temperament,availability_status,description) 
+VALUES(2738,'Juan','dog','common',TO_DATE('02102023', 'DDMMYYYY'),2.13,'M','playfull','available','He s a cute dog found in the back of a flat.' );
+UPDATE Pets SET species='common' where species is NULL;
+UPDATE Pets SET age = TRUNC(MONTHS_BETWEEN(SYSDATE, birth_date) / 12);
+
+DELETE FROM LostandFound where status like 'found';
+DELETE FROM Pets where availability_status like 'dead';
+
+-- Operații MERGE și Secvențe
+CREATE SEQUENCE donation_seq START WITH 1 INCREMENT BY 1;
+
+MERGE INTO Pets p USING (
+    SELECT 9999 AS pet_id, 'Max' AS name, 'dog' AS species, TO_DATE('2022-01-01', 'YYYY-MM-DD') AS birth_date, 5 AS size_ofanimal, 'M' AS gender, 'Friendly and playful' AS description, 'available' AS availability_status FROM dual
+) new_pet ON (p.pet_id = new_pet.pet_id)
+WHEN MATCHED THEN UPDATE SET p.name = new_pet.name, p.species = new_pet.species, p.birth_date = new_pet.birth_date, p.size_ofanimal = new_pet.size_ofanimal, p.gender = new_pet.gender, p.description = new_pet.description, p.availability_status = new_pet.availability_status
+WHEN NOT MATCHED THEN INSERT (pet_id, name, species, birth_date, size_ofanimal, gender, description, availability_status) 
+VALUES (new_pet.pet_id, new_pet.name, new_pet.species, new_pet.birth_date, new_pet.size_ofanimal, new_pet.gender, new_pet.description, new_pet.availability_status);
+
+
+
+
+
+4. Interogări Complexe (SELECT)
+
+
+-- Grupări și Funcții Agregate
+SELECT species, COUNT(CASE WHEN size_ofanimal > 4 AND MONTHS_BETWEEN(SYSDATE, birth_date) / 12 >= 1 THEN 1 END) AS overweight_adult
+FROM Pets WHERE species = 'cat' GROUP BY species;
+
+SELECT species, COUNT(*) AS pet_count, AVG(size_ofanimal) AS avg_size 
+FROM Pets GROUP BY species HAVING COUNT(*) > 1 AND AVG(size_ofanimal) > 1;
+
+-- Operatori (LIKE, IN, BETWEEN, UNION)
+SELECT * FROM Pets WHERE availability_status LIKE '%available%';
+SELECT * FROM Pets WHERE gender IN ('M', 'F');
+SELECT SUM(donation_amount) FROM Donations WHERE donation_date BETWEEN TO_DATE('2023-01-01', 'YYYY-MM-DD') AND TO_DATE('2023-12-31', 'YYYY-MM-DD');
+
+-- UNION ALL pentru entități
+SELECT 'Pet' AS entity_type, pet_id, name, species FROM Pets
+UNION ALL
+SELECT 'Person' AS entity_type, people_id, first_name || ' ' || last_name, NULL FROM People;
+
+-- Subinterogări
+SELECT * FROM People WHERE people_id IN (SELECT adopter_id FROM Adoptions);
+SELECT * FROM Pets WHERE size_ofanimal > (SELECT AVG(size_ofanimal) FROM Pets);
+
+
+
+
+
+5. Alte Obiecte și Blocuri PL/SQL
+
+
+-- View-uri și Indexi
+CREATE VIEW AvailablePets AS SELECT * FROM Pets WHERE availability_status = 'available';
+CREATE INDEX idx_people_phone ON People(phone);
+
+-- Blocuri Anonime
+DECLARE v_adopter_id NUMBER := 9284;
+BEGIN
+    UPDATE People SET adress = 'New Address' WHERE people_id = v_adopter_id;
+END;
+
+-- Interogări Ierarhice
+SELECT pet_id, name, LEVEL AS hierarchy_level FROM Pets 
+CONNECT BY PRIOR pet_id = size_ofanimal START WITH size_ofanimal = 1;
+
+SELECT name, SYS_CONNECT_BY_PATH(name, ' / ') AS path FROM Pets 
+START WITH pet_id = 2738 CONNECT BY PRIOR pet_id = size_ofanimal;
+
